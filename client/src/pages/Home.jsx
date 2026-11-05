@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 
 import throttle from 'lodash.throttle';
-import useWebSocket from 'react-use-websocket';
+import * as ReactUseWebSocket from 'react-use-websocket';
+
+const useWebSocket =
+  typeof ReactUseWebSocket.default === 'function' ? ReactUseWebSocket.default : ReactUseWebSocket.default.default;
 
 import Cursor from '../components/Cursor';
 
@@ -39,6 +42,8 @@ const Home = ({ username }) => {
       sendMessage.current({ x: e.clientX, y: e.clientY });
     });
   }, []);
+
+  if (!lastJsonMessage) return null;
 
   return (
     <>
