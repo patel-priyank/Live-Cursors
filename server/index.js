@@ -1,10 +1,66 @@
+import { createReadStream } from 'fs';
+import { stat } from 'fs/promises';
 import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { v4 as uuidv4 } from 'uuid';
 
-const server = http.createServer();
+// Hosts like Railway assign the port through the environment.
+const port = Number(process.env.PORT) || 8000;
+
+/**
+ * In production the built client (client/dist) is served from this same
+ * process, so the page and the WebSocket share one origin. In development
+ * Vite serves the client instead and this folder may not exist.
+ */
+const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client/dist');
+
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2'
+};
+
+const sendFile = async (response, filePath) => {
+  const info = await stat(filePath).catch(() => null);
+  if (!info?.isFile()) return false;
+
+  response.writeHead(200, {
+    'Content-Type': CONTENT_TYPES[path.extname(filePath)] ?? 'application/octet-stream',
+    // Vite fingerprints everything under /assets, so those can be cached forever.
+    'Cache-Control': filePath.includes(`${path.sep}assets${path.sep}`)
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache'
+  });
+  createReadStream(filePath).pipe(response);
+  return true;
+};
+
+const server = http.createServer(async (request, response) => {
+  const { pathname } = new URL(request.url, 'http://localhost');
+  const filePath = path.join(DIST_DIR, decodeURIComponent(pathname));
+
+  // Refuse anything that resolves outside DIST_DIR (e.g. /../server/index.js).
+  if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
+    response.writeHead(403).end();
+    return;
+  }
+
+  // Unknown paths fall back to index.html so client-side routes still load.
+  if (await sendFile(response, filePath)) return;
+  if (await sendFile(response, path.join(DIST_DIR, 'index.html'))) return;
+
+  response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Client not built. Run npm run build.');
+});
+
 const wsServer = new WebSocketServer({ server });
-const port = 8000;
 
 // Keep in sync with USERNAME_MAX_LENGTH in client/src/constants.js.
 const USERNAME_MAX_LENGTH = 20;

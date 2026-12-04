@@ -1,9 +1,18 @@
 /**
- * WebSocket server started from server/index.js. Uses the hostname the page
- * was loaded from, so it works both on localhost and from other devices on the
- * network (e.g. http://192.168.1.20:5173 -> ws://192.168.1.20:8000).
+ * WebSocket server started from server/index.js.
+ *
+ * Development: Vite serves the page on :5173 and the server runs separately on
+ * :8000, on whatever hostname the page was loaded from (so other devices on the
+ * network work too, e.g. http://192.168.1.20:5173 -> ws://192.168.1.20:8000).
+ *
+ * Production: the server also serves the page, so connect back to the same
+ * host, using wss:// when the page came over https.
  */
-export const WS_URL = `ws://${window.location.hostname}:8000`;
+const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+export const WS_URL = import.meta.env.DEV
+  ? `ws://${window.location.hostname}:8000`
+  : `${wsProtocol}//${window.location.host}`;
 
 // Minimum gap between position updates sent to the server.
 export const THROTTLE_MS = 50;
