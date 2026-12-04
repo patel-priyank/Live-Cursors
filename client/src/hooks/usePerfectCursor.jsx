@@ -2,15 +2,20 @@ import { useCallback, useLayoutEffect, useState } from 'react';
 
 import { PerfectCursor } from 'perfect-cursors';
 
-export const usePerfectCursor = (cb, point) => {
+/**
+ * Wraps perfect-cursors, which smooths throttled position updates into a
+ * spline animation. `cb` is called on every animation frame with [x, y].
+ * Returns a function that queues the next point.
+ */
+export const usePerfectCursor = cb => {
+  // One PerfectCursor instance per component, created lazily.
   const [pc] = useState(() => new PerfectCursor(cb));
 
-  useLayoutEffect(() => {
-    if (point) pc.addPoint(point);
-    return () => pc.dispose();
-  }, [pc]);
+  /**
+   * dispose() only clears a pending timer, so the instance stays reusable
+   * after StrictMode's mount/unmount/mount cycle.
+   */
+  useLayoutEffect(() => () => pc.dispose(), [pc]);
 
-  const onPointChange = useCallback(point => pc.addPoint(point), [pc]);
-
-  return onPointChange;
+  return useCallback(point => pc.addPoint(point), [pc]);
 };
